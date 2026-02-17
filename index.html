@@ -1,0 +1,1437 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ZZY - 正/倒计时器</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&family=Inter:wght@300;400;600;800&display=swap" rel="stylesheet">
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+        
+        body {
+            font-family: 'Inter', sans-serif;
+            overflow: hidden;
+            transition: all 0.3s ease;
+        }
+        
+        .mono-font {
+            font-family: 'JetBrains Mono', monospace;
+        }
+        
+        /* 动态背景 */
+        .gradient-bg {
+            background: linear-gradient(-45deg, #ee7752, #e73c7e, #23a6d5, #23d5ab);
+            background-size: 400% 400%;
+            animation: gradient 15s ease infinite;
+        }
+        
+        @keyframes gradient {
+            0% { background-position: 0% 50%; }
+            50% { background-position: 100% 50%; }
+            100% { background-position: 0% 50%; }
+        }
+        
+        /* 霓虹光效 */
+        .neon-glow {
+            text-shadow: 0 0 10px currentColor,
+                         0 0 20px currentColor,
+                         0 0 40px currentColor;
+        }
+        
+        .box-glow {
+            box-shadow: 0 0 20px rgba(255, 255, 255, 0.1),
+                        inset 0 0 20px rgba(255, 255, 255, 0.05);
+        }
+        
+        /* 玻璃拟态 */
+        .glass {
+            background: rgba(255, 255, 255, 0.1);
+            backdrop-filter: blur(20px);
+            -webkit-backdrop-filter: blur(20px);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+        }
+        
+        .glass-dark {
+            background: rgba(0, 0, 0, 0.4);
+            backdrop-filter: blur(20px);
+            -webkit-backdrop-filter: blur(20px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+        
+        /* 数字翻转效果 */
+        .digit-card {
+            transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+        
+        .digit-card:hover {
+            transform: translateY(-5px);
+        }
+        
+        /* 进度环 */
+        .progress-ring {
+            transform: rotate(-90deg);
+            transition: stroke-dashoffset 0.35s;
+        }
+        
+        /* 全屏模式 */
+        :fullscreen {
+            background: #000;
+        }
+        
+        :fullscreen .control-panel {
+            display: none;
+        }
+        
+        :fullscreen .timer-display {
+            transform: scale(1.2);
+        }
+        
+        /* 动画 */
+        @keyframes pulse-soft {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.8; }
+        }
+        
+        .animate-pulse-soft {
+            animation: pulse-soft 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+        }
+        
+        @keyframes slideIn {
+            from { transform: translateX(100%); opacity: 0; }
+            to { transform: translateX(0); opacity: 1; }
+        }
+        
+        .toast-enter {
+            animation: slideIn 0.3s ease-out;
+        }
+        
+        /* 滚动条样式 */
+        ::-webkit-scrollbar {
+            width: 8px;
+        }
+        
+        ::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        
+        ::-webkit-scrollbar-thumb {
+            background: rgba(255, 255, 255, 0.3);
+            border-radius: 4px;
+        }
+        
+        ::-webkit-scrollbar-thumb:hover {
+            background: rgba(255, 255, 255, 0.5);
+        }
+        
+        /* 隐藏类 */
+        .hidden-controls {
+            opacity: 0;
+            pointer-events: none;
+        }
+        
+        .show-controls {
+            opacity: 1;
+            pointer-events: auto;
+        }
+        
+        /* 颜色选择器自定义 */
+        input[type="color"] {
+            -webkit-appearance: none;
+            border: none;
+            width: 32px;
+            height: 32px;
+            border-radius: 50%;
+            overflow: hidden;
+            cursor: pointer;
+        }
+        
+        input[type="color"]::-webkit-color-swatch-wrapper {
+            padding: 0;
+        }
+        
+        input[type="color"]::-webkit-color-swatch {
+            border: none;
+            border-radius: 50%;
+            border: 2px solid rgba(255, 255, 255, 0.3);
+        }
+        
+        /* 范围滑块 */
+        input[type="range"] {
+            -webkit-appearance: none;
+            background: transparent;
+        }
+        
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            height: 16px;
+            width: 16px;
+            border-radius: 50%;
+            background: #fff;
+            cursor: pointer;
+            margin-top: -6px;
+            box-shadow: 0 2px 6px rgba(0,0,0,0.2);
+        }
+        
+        input[type="range"]::-webkit-slider-runnable-track {
+            width: 100%;
+            height: 4px;
+            cursor: pointer;
+            background: rgba(255,255,255,0.3);
+            border-radius: 2px;
+        }
+    </style>
+</head>
+<body class="gradient-bg text-white h-screen w-screen flex flex-col items-center justify-center relative">
+
+    <!-- 背景粒子效果 -->
+    <canvas id="particleCanvas" class="absolute inset-0 pointer-events-none opacity-30"></canvas>
+
+    <!-- 左侧记次历史侧边栏 -->
+    <div id="lapsSidebar" class="fixed left-0 top-0 h-full w-72 glass-dark transform -translate-x-full transition-transform duration-300 z-30 overflow-hidden flex flex-col border-r border-white/10 shadow-2xl">
+        <div class="p-4 border-b border-white/10 flex items-center justify-between">
+            <h3 class="text-sm font-semibold uppercase tracking-wider opacity-70 flex items-center gap-2">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/></svg>
+                记次记录
+            </h3>
+            <div class="flex items-center gap-2">
+                <span id="lapCount" class="text-xs bg-white/20 px-2 py-1 rounded-full">0 次</span>
+                <button onclick="clearLaps()" class="text-xs opacity-60 hover:opacity-100 transition-opacity px-2 py-1 hover:bg-white/10 rounded" title="清空记录">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
+                </button>
+                <button onclick="toggleLapsSidebar()" class="text-xs opacity-60 hover:opacity-100 transition-opacity px-2 py-1 hover:bg-white/10 rounded" title="关闭">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+                </button>
+            </div>
+        </div>
+        <div id="lapsList" class="overflow-y-auto flex-1 p-4 space-y-3">
+            <div class="text-center text-sm opacity-40 py-8">暂无记次记录<br>点击"记次"按钮或按 L 键记录</div>
+        </div>
+        <div class="p-4 border-t border-white/10">
+            <div class="text-xs opacity-50 text-center">快捷键: L - 记次 | Ctrl+R - 重置</div>
+        </div>
+    </div>
+
+    <!-- 左侧边栏切换按钮 -->
+    <button onclick="toggleLapsSidebar()" id="lapsToggleBtn" class="fixed left-4 top-1/2 transform -translate-y-1/2 glass p-3 rounded-full z-20 hover:bg-white/20 transition-all opacity-0 pointer-events-none" title="记次记录">
+        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-3 7h3m-3 4h3m-6-4h.01M9 16h.01"/></svg>
+        <span id="lapBadge" class="absolute -top-1 -right-1 w-5 h-5 bg-green-500 rounded-full text-xs flex items-center justify-center hidden">0</span>
+    </button>
+
+    <!-- 主计时器显示区域 -->
+    <div id="timerContainer" class="relative z-10 flex flex-col items-center justify-center w-full h-full transition-all duration-500">
+        
+        <!-- 标题 -->
+        <div id="timerTitle" class="text-2xl md:text-4xl font-light mb-8 tracking-widest opacity-90 animate-pulse-soft" contenteditable="true">
+            ▽时间在这里▼
+        </div>
+
+        <!-- 时间显示 -->
+        <div class="timer-display flex items-start justify-center gap-2 md:gap-4 mb-12">
+            <!-- 小时 -->
+            <div class="flex flex-col items-center">
+                <div class="digit-card glass rounded-2xl p-4 md:p-8 text-center min-w-[80px] md:min-w-[140px] box-glow">
+                    <div id="hours" class="mono-font text-4xl md:text-7xl font-bold tracking-tighter leading-none">00</div>
+                </div>
+                <div class="text-xs md:text-sm uppercase tracking-widest mt-2 opacity-60">时</div>
+            </div>
+
+            <div class="text-3xl md:text-5xl font-light opacity-50 animate-pulse pt-4 md:pt-6">:</div>
+
+            <!-- 分钟 -->
+            <div class="flex flex-col items-center">
+                <div class="digit-card glass rounded-2xl p-4 md:p-8 text-center min-w-[80px] md:min-w-[140px] box-glow">
+                    <div id="minutes" class="mono-font text-4xl md:text-7xl font-bold tracking-tighter leading-none">00</div>
+                </div>
+                <div class="text-xs md:text-sm uppercase tracking-widest mt-2 opacity-60">分</div>
+            </div>
+
+            <div class="text-3xl md:text-5xl font-light opacity-50 animate-pulse pt-4 md:pt-6">:</div>
+
+            <!-- 秒 -->
+            <div class="flex flex-col items-center">
+                <div class="digit-card glass rounded-2xl p-4 md:p-8 text-center min-w-[80px] md:min-w-[140px] box-glow relative overflow-hidden">
+                    <div id="seconds" class="mono-font text-4xl md:text-7xl font-bold tracking-tighter leading-none">00</div>
+                </div>
+                <div class="text-xs md:text-sm uppercase tracking-widest mt-2 opacity-60">秒</div>
+            </div>
+
+            <div class="text-3xl md:text-5xl font-light opacity-50 animate-pulse pt-4 md:pt-6">.</div>
+
+            <!-- 毫秒 -->
+            <div class="flex flex-col items-center">
+                <div class="digit-card glass rounded-2xl p-4 md:p-8 text-center min-w-[60px] md:min-w-[100px] box-glow">
+                    <div id="milliseconds" class="mono-font text-4xl md:text-7xl font-bold tracking-tighter leading-none">00</div>
+                </div>
+                <div class="text-xs md:text-sm uppercase tracking-widest mt-2 opacity-60">毫秒</div>
+            </div>
+        </div>
+
+        <!-- 进度环（倒计时模式） -->
+        <div id="progressContainer" class="absolute pointer-events-none opacity-20 hidden">
+            <svg class="w-[600px] h-[600px]">
+                <circle cx="300" cy="300" r="280" fill="none" stroke="rgba(255,255,255,0.1)" stroke-width="4"/>
+                <circle id="progressRing" class="progress-ring" cx="300" cy="300" r="280" fill="none" stroke="white" stroke-width="4" stroke-dasharray="1759" stroke-dashoffset="0" stroke-linecap="round"/>
+            </svg>
+        </div>
+
+        <!-- 控制按钮 -->
+        <div class="flex gap-3 md:gap-4 mb-6 flex-wrap justify-center">
+            <button onclick="toggleTimer()" id="toggleBtn" class="glass hover:bg-white/20 px-6 md:px-8 py-3 rounded-full font-semibold tracking-wide transition-all transform hover:scale-105 active:scale-95 flex items-center gap-2 select-none">
+                <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 20 20"><path d="M10 18a8 8 0 100-16 8 8 0 000 16zM9.555 7.168A1 1 0 008 8v4a1 1 0 001.555.832l3-2a1 1 0 000-1.664l-3-2z"/></svg>
+                <span id="toggleBtnText">开始</span>
+            </button>
+            <button onclick="recordLap()" id="lapBtn" class="glass px-6 py-3 rounded-full font-medium transition-all transform hover:scale-105 active:scale-95 flex items-center gap-2 select-none pointer-events-none opacity-40" disabled>
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-3 7h3m-3 4h3m-6-4h.01M9 16h.01"/></svg>
+                记次
+            </button>
+            <button onclick="resetTimer()" class="glass hover:bg-white/20 px-6 py-3 rounded-full font-medium transition-all transform hover:scale-105 active:scale-95 select-none">
+                重置
+            </button>
+            <button onclick="toggleFullscreen()" class="glass hover:bg-white/20 p-3 rounded-full transition-all transform hover:scale-105 active:scale-95" title="全屏">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 8V4m0 0h4M4 4l5 5m11-1V4m0 0h-4m4 0l-5 5M4 16v4m0 0h4m-4 0l5-5m11 5l-5-5m5 5v-4m0 4h-4"/></svg>
+            </button>
+        </div>
+
+        
+
+        <!-- 模式切换 -->
+        <div class="glass rounded-full p-1 flex gap-1">
+            <button onclick="setMode('stopwatch')" id="mode-stopwatch" class="px-6 py-2 rounded-full transition-all bg-white/20 font-medium">正计时</button>
+            <button onclick="setMode('countdown')" id="mode-countdown" class="px-6 py-2 rounded-full transition-all hover:bg-white/10 opacity-70">倒计时</button>
+        </div>
+    </div>
+
+    <!-- 设置面板切换按钮 -->
+    <button onclick="toggleSettings()" class="absolute top-6 right-6 glass p-3 rounded-full z-50 hover:bg-white/20 transition-all">
+        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+    </button>
+
+    <!-- 设置面板 -->
+    <div id="settingsPanel" class="absolute right-0 top-0 h-full w-80 glass-dark transform translate-x-full transition-transform duration-300 z-40 overflow-y-auto border-l border-white/10">
+        <div class="p-6 space-y-6">
+            <div class="flex items-center justify-between mb-8">
+                <h2 class="text-xl font-bold">DIY设置</h2>
+                <button onclick="toggleSettings()" class="opacity-70 hover:opacity-100">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+                </button>
+            </div>
+
+            <!-- 倒计时设置 -->
+            <div id="countdownSettings" class="space-y-4 hidden">
+                <h3 class="text-sm font-semibold uppercase tracking-wider opacity-70">倒计时时间</h3>
+                <div class="grid grid-cols-3 gap-2">
+                    <div>
+                        <label class="text-xs opacity-60 block mb-1">小时</label>
+                        <input type="number" id="setHours" min="0" max="99" value="0" class="w-full bg-white/10 border border-white/20 rounded-lg px-3 py-2 text-center focus:outline-none focus:border-white/50">
+                    </div>
+                    <div>
+                        <label class="text-xs opacity-60 block mb-1">分钟</label>
+                        <input type="number" id="setMinutes" min="0" max="59" value="25" class="w-full bg-white/10 border border-white/20 rounded-lg px-3 py-2 text-center focus:outline-none focus:border-white/50">
+                    </div>
+                    <div>
+                        <label class="text-xs opacity-60 block mb-1">秒</label>
+                        <input type="number" id="setSeconds" min="0" max="59" value="0" class="w-full bg-white/10 border border-white/20 rounded-lg px-3 py-2 text-center focus:outline-none focus:border-white/50">
+                    </div>
+                </div>
+                <button onclick="applyCountdownTime()" class="w-full bg-white/20 hover:bg-white/30 py-2 rounded-lg transition-colors text-sm">应用时间</button>
+                
+                <!-- 快速预设 -->
+                <div class="grid grid-cols-2 gap-2 mt-4">
+                    <button onclick="quickSet(0, 5, 0)" class="bg-white/10 hover:bg-white/20 py-2 rounded-lg text-sm transition-colors">5 分钟</button>
+                    <button onclick="quickSet(0, 25, 0)" class="bg-white/10 hover:bg-white/20 py-2 rounded-lg text-sm transition-colors">25 分钟</button>
+                    <button onclick="quickSet(0, 45, 0)" class="bg-white/10 hover:bg-white/20 py-2 rounded-lg text-sm transition-colors">45 分钟</button>
+                    <button onclick="quickSet(1, 0, 0)" class="bg-white/10 hover:bg-white/20 py-2 rounded-lg text-sm transition-colors">1 小时</button>
+                </div>
+            </div>
+
+            <!-- 外观设置 -->
+            <div class="space-y-4">
+                <h3 class="text-sm font-semibold uppercase tracking-wider opacity-70">外观</h3>
+                
+                <!-- 主题色 -->
+                <div class="flex items-center justify-between">
+                    <span class="text-sm">主题颜色</span>
+                    <div class="flex gap-2">
+                        <input type="color" id="primaryColor" value="#ee7752" onchange="updateColors()" title="主色调">
+                        <input type="color" id="secondaryColor" value="#23a6d5" onchange="updateColors()" title="次色调">
+                    </div>
+                </div>
+
+                <!-- 文字颜色 -->
+                <div class="flex items-center justify-between">
+                    <span class="text-sm">文字颜色</span>
+                    <input type="color" id="textColor" value="#ffffff" onchange="updateTextColor()">
+                </div>
+
+                <!-- 背景样式 -->
+                <div>
+                    <label class="text-sm block mb-2">背景样式</label>
+                    <select id="bgStyle" onchange="changeBgStyle()" class="w-full bg-white/10 border border-white/20 rounded-lg px-3 py-2 text-sm focus:outline-none">
+                        <option value="gradient">动态渐变</option>
+                        <option value="dark">深色简约</option>
+                        <option value="light">浅色简约</option>
+                        <option value="image">图片背景</option>
+                        <option value="solid">纯色</option>
+                    </select>
+                </div>
+
+                <!-- 字体大小 -->
+                <div>
+                    <label class="text-sm block mb-2">字体大小: <span id="fontSizeValue">100%</span></label>
+                    <input type="range" id="fontSize" min="50" max="150" value="100" oninput="updateFontSize(this.value)">
+                </div>
+
+                <!-- 毛玻璃效果 -->
+                <div class="flex items-center justify-between">
+                    <span class="text-sm">毛玻璃效果</span>
+                    <button onclick="toggleGlass()" id="glassToggle" class="w-12 h-6 bg-white/30 rounded-full relative transition-colors">
+                        <div class="absolute right-1 top-1 w-4 h-4 bg-white rounded-full transition-transform"></div>
+                    </button>
+                </div>
+
+                <!-- 霓虹光效 -->
+                <div class="flex items-center justify-between">
+                    <span class="text-sm">霓虹光效</span>
+                    <button onclick="toggleNeon()" id="neonToggle" class="w-12 h-6 bg-white/30 rounded-full relative transition-colors">
+                        <div class="absolute right-1 top-1 w-4 h-4 bg-white rounded-full transition-transform"></div>
+                    </button>
+                </div>
+            </div>
+
+            <!-- 声音设置 -->
+            <div class="space-y-4">
+                <h3 class="text-sm font-semibold uppercase tracking-wider opacity-70">声音</h3>
+                <div class="flex items-center justify-between">
+                    <span class="text-sm">结束提示音</span>
+                    <button onclick="toggleSound()" id="soundToggle" class="w-12 h-6 bg-green-500/50 rounded-full relative transition-colors">
+                        <div class="absolute right-1 top-1 w-4 h-4 bg-white rounded-full transition-transform"></div>
+                    </button>
+                </div>
+                <div>
+                    <label class="text-sm block mb-2">音量</label>
+                    <input type="range" id="volume" min="0" max="100" value="50" class="w-full">
+                </div>
+            </div>
+
+            <!-- 历史记录 -->
+            <div class="space-y-4">
+                <div class="flex items-center justify-between">
+                    <h3 class="text-sm font-semibold uppercase tracking-wider opacity-70">历史记录</h3>
+                    <button onclick="clearAllHistory()" class="text-xs text-red-400 hover:text-red-300 transition-colors">清空</button>
+                </div>
+                <div id="historyContainer" class="space-y-2 max-h-[200px] overflow-y-auto">
+                    <div class="text-center text-sm opacity-40 py-4">暂无历史记录</div>
+                </div>
+            </div>
+
+            <!-- 操作 -->
+            <div class="pt-4 border-t border-white/10 space-y-2">
+                <button onclick="exportSettings()" class="w-full bg-white/10 hover:bg-white/20 py-2 rounded-lg text-sm transition-colors flex items-center justify-center gap-2">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+                    导出设置
+                </button>
+                <label class="w-full bg-white/10 hover:bg-white/20 py-2 rounded-lg text-sm transition-colors flex items-center justify-center gap-2 cursor-pointer">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/></svg>
+                    导入设置
+                    <input type="file" id="importFile" class="hidden" accept=".json" onchange="importSettings(this)">
+                </label>
+                <button onclick="resetSettings()" class="w-full text-red-400 hover:text-red-300 py-2 rounded-lg text-sm transition-colors">
+                    恢复默认设置
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 完成提示 -->
+    <div id="completionModal" class="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm hidden opacity-0 transition-opacity duration-300">
+        <div class="glass rounded-3xl p-8 max-w-md w-full mx-4 transform scale-95 transition-transform duration-300 text-center">
+            <div class="w-20 h-20 bg-green-500 rounded-full flex items-center justify-center mx-auto mb-6 animate-bounce">
+                <svg class="w-10 h-10 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M5 13l4 4L19 7"/></svg>
+            </div>
+            <h2 class="text-3xl font-bold mb-2">时间到！</h2>
+            <p class="text-lg opacity-80 mb-6" id="completionMessage">倒计时已结束</p>
+            <div class="flex gap-3 justify-center">
+                <button onclick="closeCompletion()" class="bg-white text-gray-900 px-6 py-3 rounded-full font-semibold hover:bg-gray-100 transition-colors">
+                    确定
+                </button>
+                <button onclick="restartTimer()" class="glass px-6 py-3 rounded-full font-semibold hover:bg-white/20 transition-colors">
+                    重新开始
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // 状态管理
+        let state = {
+            mode: 'stopwatch', // 'stopwatch' 或 'countdown'
+            isRunning: false,
+            startTime: 0,
+            elapsedTime: 0,
+            countdownTarget: 25 * 60 * 1000, // 默认25分钟
+            remainingTime: 25 * 60 * 1000,
+            animationId: null,
+            soundEnabled: true,
+            glassEnabled: true,
+            neonEnabled: false,
+            volume: 0.5,
+            laps: [], // 记次数组
+            lastLapTime: 0, // 上次记次的时间点
+            timerHistory: [], // 计时历史记录
+            currentTimerId: null, // 当前计时ID
+            hasUnsavedChanges: false // 是否有未保存的变化
+        };
+
+        // 音频上下文（用于提示音）
+        const AudioContext = window.AudioContext || window.webkitAudioContext;
+        let audioCtx = new AudioContext();
+
+        // DOM 元素
+        const els = {
+            hours: document.getElementById('hours'),
+            minutes: document.getElementById('minutes'),
+            seconds: document.getElementById('seconds'),
+            milliseconds: document.getElementById('milliseconds'),
+            toggleBtn: document.getElementById('toggleBtn'),
+            toggleBtnText: document.getElementById('toggleBtnText'),
+            lapBtn: document.getElementById('lapBtn'),
+            lapsSidebar: document.getElementById('lapsSidebar'),
+            lapsToggleBtn: document.getElementById('lapsToggleBtn'),
+            lapBadge: document.getElementById('lapBadge'),
+            lapsList: document.getElementById('lapsList'),
+            lapCount: document.getElementById('lapCount'),
+            settingsPanel: document.getElementById('settingsPanel'),
+            countdownSettings: document.getElementById('countdownSettings'),
+            progressRing: document.getElementById('progressRing'),
+            progressContainer: document.getElementById('progressContainer')
+        };
+
+        // 初始化
+        function init() {
+            loadSettings();
+            updateDisplay();
+            initParticles();
+            setupKeyboardShortcuts();
+        }
+
+        // 键盘快捷键
+        function setupKeyboardShortcuts() {
+            document.addEventListener('keydown', (e) => {
+                if (e.target.isContentEditable) return;
+                
+                switch(e.code) {
+                    case 'Space':
+                        e.preventDefault();
+                        toggleTimer();
+                        break;
+                    case 'KeyL':
+                        e.preventDefault();
+                        if (state.mode === 'stopwatch' && state.isRunning) {
+                            recordLap();
+                        }
+                        break;
+                    case 'KeyR':
+                        if (e.ctrlKey || e.metaKey) {
+                            e.preventDefault();
+                            resetTimer();
+                        }
+                        break;
+                    case 'KeyF':
+                        if (e.ctrlKey || e.metaKey) {
+                            e.preventDefault();
+                            toggleFullscreen();
+                        }
+                        break;
+                    case 'Escape':
+                        if (document.fullscreenElement) {
+                            document.exitFullscreen();
+                        }
+                        break;
+                }
+            });
+
+            // 鼠标移动显示控制
+            let timeout;
+            const controls = document.querySelectorAll('.control-panel, button, .glass');
+            document.addEventListener('mousemove', () => {
+                document.body.classList.remove('cursor-none');
+                clearTimeout(timeout);
+                if (document.fullscreenElement) {
+                    timeout = setTimeout(() => {
+                        document.body.classList.add('cursor-none');
+                    }, 3000);
+                }
+            });
+        }
+
+        // 切换计时器
+        function toggleTimer() {
+            if (state.isRunning) {
+                pauseTimer();
+            } else {
+                startTimer();
+            }
+        }
+
+        function startTimer() {
+            state.isRunning = true;
+
+            // 正计时：从已流逝的时间继续
+            // 倒计时：从剩余时间继续
+            if (state.mode === 'stopwatch') {
+                state.startTime = Date.now() - state.elapsedTime;
+            } else {
+                state.startTime = Date.now() - (state.countdownTarget - state.remainingTime);
+            }
+
+            els.toggleBtnText.textContent = '暂停';
+            els.toggleBtn.classList.add('bg-white/30');
+
+            // 启用记次按钮
+            updateLapButton();
+
+            tick();
+        }
+
+        function pauseTimer() {
+            state.isRunning = false;
+            cancelAnimationFrame(state.animationId);
+
+            els.toggleBtnText.textContent = '继续';
+            els.toggleBtn.classList.remove('bg-white/30');
+
+            // 更新记次按钮状态
+            updateLapButton();
+        }
+
+        function resetTimer() {
+            // 先保存当前计时到历史（如果有未保存的变化且不是从历史加载的）
+            if (state.hasUnsavedChanges && (!state.currentTimerId || !state.currentTimerId.startsWith('loaded_'))) {
+                if ((state.mode === 'stopwatch' && state.elapsedTime > 0) || 
+                    (state.mode === 'countdown' && state.remainingTime < state.countdownTarget)) {
+                    saveTimerToHistory();
+                }
+            }
+
+            // 重置变化标记
+            state.hasUnsavedChanges = false;
+
+            pauseTimer();
+            state.elapsedTime = 0;
+            state.remainingTime = state.countdownTarget;
+            state.laps = [];
+            state.lastLapTime = 0;
+            state.currentTimerId = null;
+            updateDisplay();
+            updateLapsDisplay();
+            updateLapButton();
+            els.toggleBtnText.textContent = '开始';
+
+            // 隐藏侧边栏按钮
+            if (els.lapsToggleBtn) {
+                els.lapsToggleBtn.classList.add('opacity-0', 'pointer-events-none');
+            }
+            // 隐藏侧边栏
+            if (els.lapsSidebar) {
+                els.lapsSidebar.classList.add('-translate-x-full');
+            }
+            
+        }
+
+        function restartTimer() {
+            closeCompletion();
+            resetTimer();
+            startTimer();
+        }
+
+        // 计时循环
+        function tick() {
+            if (!state.isRunning) return;
+
+            const now = Date.now();
+            
+            if (state.mode === 'stopwatch') {
+                state.elapsedTime = now - state.startTime;
+                updateDisplay(state.elapsedTime);
+            } else {
+                const elapsed = now - state.startTime;
+                state.remainingTime = Math.max(0, state.countdownTarget - elapsed);
+                updateDisplay(state.remainingTime);
+                
+                if (state.remainingTime <= 0) {
+                    onCountdownComplete();
+                    return;
+                }
+            }
+
+            // 标记有变化
+            state.hasUnsavedChanges = true;
+
+            state.animationId = requestAnimationFrame(tick);
+        }
+
+        // 更新显示
+        function updateDisplay(time = 0) {
+            const totalSeconds = Math.floor(time / 1000);
+            const hours = Math.floor(totalSeconds / 3600);
+            const minutes = Math.floor((totalSeconds % 3600) / 60);
+            const seconds = totalSeconds % 60;
+            const ms = Math.floor((time % 1000) / 10);
+
+            els.hours.textContent = String(hours).padStart(2, '0');
+            els.minutes.textContent = String(minutes).padStart(2, '0');
+            els.seconds.textContent = String(seconds).padStart(2, '0');
+            els.milliseconds.textContent = String(ms).padStart(2, '0');
+
+            // 更新进度环（倒计时模式）
+            if (state.mode === 'countdown') {
+                const progress = time / state.countdownTarget;
+                const circumference = 2 * Math.PI * 280;
+                const offset = circumference - (progress * circumference);
+                els.progressRing.style.strokeDashoffset = offset;
+            }
+
+            // 更新标题
+            document.title = `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')} - ZZY正/倒计时`;
+        }
+
+        // 倒计时完成
+        function onCountdownComplete() {
+            pauseTimer();
+            if (state.soundEnabled) playAlarm();
+            showCompletionModal();
+        }
+
+        // 播放提示音
+        function playAlarm() {
+            const oscillator = audioCtx.createOscillator();
+            const gainNode = audioCtx.createGain();
+            
+            oscillator.connect(gainNode);
+            gainNode.connect(audioCtx.destination);
+            
+            oscillator.frequency.setValueAtTime(880, audioCtx.currentTime);
+            oscillator.frequency.exponentialRampToValueAtTime(440, audioCtx.currentTime + 0.5);
+            
+            gainNode.gain.setValueAtTime(state.volume, audioCtx.currentTime);
+            gainNode.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.5);
+            
+            oscillator.start(audioCtx.currentTime);
+            oscillator.stop(audioCtx.currentTime + 0.5);
+
+            // 重复3次
+            setTimeout(() => {
+                const osc2 = audioCtx.createOscillator();
+                const gain2 = audioCtx.createGain();
+                osc2.connect(gain2);
+                gain2.connect(audioCtx.destination);
+                osc2.frequency.setValueAtTime(880, audioCtx.currentTime);
+                gain2.gain.setValueAtTime(state.volume, audioCtx.currentTime);
+                gain2.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.5);
+                osc2.start();
+                osc2.stop(audioCtx.currentTime + 0.5);
+            }, 600);
+        }
+
+        // 显示完成弹窗
+        function showCompletionModal() {
+            const modal = document.getElementById('completionModal');
+            modal.classList.remove('hidden');
+            setTimeout(() => {
+                modal.classList.remove('opacity-0');
+                modal.querySelector('div').classList.remove('scale-95');
+                modal.querySelector('div').classList.add('scale-100');
+            }, 10);
+        }
+
+        function closeCompletion() {
+            const modal = document.getElementById('completionModal');
+            modal.classList.add('opacity-0');
+            modal.querySelector('div').classList.add('scale-95');
+            setTimeout(() => {
+                modal.classList.add('hidden');
+            }, 300);
+        }
+
+        // 模式切换
+        function setMode(mode) {
+            state.mode = mode;
+
+            // 更新按钮样式
+            document.getElementById('mode-stopwatch').className = mode === 'stopwatch' ? 
+                'px-6 py-2 rounded-full transition-all bg-white/20 font-medium' : 
+                'px-6 py-2 rounded-full transition-all hover:bg-white/10 opacity-70';
+            document.getElementById('mode-countdown').className = mode === 'countdown' ? 
+                'px-6 py-2 rounded-full transition-all bg-white/20 font-medium' : 
+                'px-6 py-2 rounded-full transition-all hover:bg-white/10 opacity-70';
+
+            // 显示/隐藏倒计时设置
+            els.countdownSettings.classList.toggle('hidden', mode !== 'countdown');
+            els.progressContainer.classList.toggle('hidden', mode !== 'countdown');
+
+            // 显示/隐藏记次功能（仅在正计时模式下可用）
+            if (mode === 'stopwatch') {
+                els.lapBtn.style.display = 'flex';
+                if (state.laps.length > 0 && els.lapsSidebar) {
+                    els.lapsSidebar.classList.remove('-translate-x-full');
+                    if (window.innerWidth >= 1024) {
+                        
+                    }
+                }
+            } else {
+                els.lapBtn.style.display = 'none';
+                if (els.lapsSidebar) {
+                    els.lapsSidebar.classList.add('-translate-x-full');
+                }
+                
+            }
+
+            updateLapButton();
+            resetTimer();
+        }
+
+        // 设置时间
+        function applyCountdownTime() {
+            const h = parseInt(document.getElementById('setHours').value) || 0;
+            const m = parseInt(document.getElementById('setMinutes').value) || 0;
+            const s = parseInt(document.getElementById('setSeconds').value) || 0;
+            
+            state.countdownTarget = (h * 3600 + m * 60 + s) * 1000;
+            resetTimer();
+            showToast(`已设置为 ${h}小时 ${m}分钟 ${s}秒`);
+        }
+
+        function quickSet(h, m, s) {
+            document.getElementById('setHours').value = h;
+            document.getElementById('setMinutes').value = m;
+            document.getElementById('setSeconds').value = s;
+            applyCountdownTime();
+        }
+
+        // 设置面板
+        function toggleSettings() {
+            const panel = els.settingsPanel;
+            if (panel.classList.contains('translate-x-full')) {
+                panel.classList.remove('translate-x-full');
+            } else {
+                panel.classList.add('translate-x-full');
+            }
+        }
+
+        // 颜色更新
+        function updateColors() {
+            const primary = document.getElementById('primaryColor').value;
+            const secondary = document.getElementById('secondaryColor').value;
+            document.body.style.background = `linear-gradient(-45deg, ${primary}, ${secondary}, #23a6d5, #23d5ab)`;
+            document.body.style.backgroundSize = '400% 400%';
+            saveSettings();
+        }
+
+        function updateTextColor() {
+            const color = document.getElementById('textColor').value;
+            document.body.style.color = color;
+            saveSettings();
+        }
+
+        function changeBgStyle() {
+            const style = document.getElementById('bgStyle').value;
+            const body = document.body;
+            
+            body.className = body.className.replace(/bg-\w+|gradient-bg|from-\w+|to-\w+/g, '');
+            
+            switch(style) {
+                case 'gradient':
+                    body.classList.add('gradient-bg');
+                    updateColors();
+                    break;
+                case 'dark':
+                    body.style.background = '#0f172a';
+                    break;
+                case 'light':
+                    body.style.background = '#f8fafc';
+                    body.style.color = '#1e293b';
+                    break;
+                case 'solid':
+                    body.style.background = document.getElementById('primaryColor').value;
+                    break;
+                case 'image':
+                    const url = prompt('请输入图片URL（留空使用默认）:', '');
+                    if (url) {
+                        body.style.background = `url(${url}) center/cover no-repeat`;
+                    } else {
+                        body.style.background = 'url(https://images.unsplash.com/photo-1506905925346-21bda4d32df4?w=1920) center/cover no-repeat';
+                    }
+                    break;
+            }
+            saveSettings();
+        }
+
+        function updateFontSize(value) {
+            document.getElementById('fontSizeValue').textContent = value + '%';
+            const scale = value / 100;
+            document.querySelector('.timer-display').style.transform = `scale(${scale})`;
+            saveSettings();
+        }
+
+        function toggleGlass() {
+            state.glassEnabled = !state.glassEnabled;
+            const btn = document.getElementById('glassToggle');
+            const dot = btn.querySelector('div');
+            
+            if (state.glassEnabled) {
+                btn.classList.add('bg-white/30');
+                btn.classList.remove('bg-gray-600');
+                dot.style.transform = 'translateX(0)';
+                document.querySelectorAll('.glass, .glass-dark').forEach(el => {
+                    el.style.backdropFilter = 'blur(20px)';
+                    el.style.background = el.classList.contains('glass-dark') ? 'rgba(0,0,0,0.4)' : 'rgba(255,255,255,0.1)';
+                });
+            } else {
+                btn.classList.remove('bg-white/30');
+                btn.classList.add('bg-gray-600');
+                dot.style.transform = 'translateX(-24px)';
+                document.querySelectorAll('.glass, .glass-dark').forEach(el => {
+                    el.style.backdropFilter = 'none';
+                    el.style.background = 'rgba(255,255,255,0.05)';
+                });
+            }
+            saveSettings();
+        }
+
+        function toggleNeon() {
+            state.neonEnabled = !state.neonEnabled;
+            const btn = document.getElementById('neonToggle');
+            const dot = btn.querySelector('div');
+            
+            if (state.neonEnabled) {
+                btn.classList.add('bg-white/30');
+                btn.classList.remove('bg-gray-600');
+                dot.style.transform = 'translateX(0)';
+                document.querySelectorAll('.mono-font').forEach(el => {
+                    el.classList.add('neon-glow');
+                });
+            } else {
+                btn.classList.remove('bg-white/30');
+                btn.classList.add('bg-gray-600');
+                dot.style.transform = 'translateX(-24px)';
+                document.querySelectorAll('.mono-font').forEach(el => {
+                    el.classList.remove('neon-glow');
+                });
+            }
+            saveSettings();
+        }
+
+        function toggleSound() {
+            state.soundEnabled = !state.soundEnabled;
+            const btn = document.getElementById('soundToggle');
+            const dot = btn.querySelector('div');
+            
+            if (state.soundEnabled) {
+                btn.classList.add('bg-green-500/50');
+                btn.classList.remove('bg-gray-600');
+                dot.style.transform = 'translateX(0)';
+            } else {
+                btn.classList.remove('bg-green-500/50');
+                btn.classList.add('bg-gray-600');
+                dot.style.transform = 'translateX(-24px)';
+            }
+            saveSettings();
+        }
+
+        // 全屏切换
+        function toggleFullscreen() {
+            if (!document.fullscreenElement) {
+                document.documentElement.requestFullscreen().catch(err => {
+                    showToast('无法进入全屏模式: ' + err.message);
+                });
+            } else {
+                document.exitFullscreen();
+            }
+        }
+
+        // 记次功能
+        function recordLap() {
+            if (!state.isRunning || state.mode !== 'stopwatch') return;
+
+            const currentTime = Date.now() - state.startTime;
+            const lapTime = currentTime - state.lastLapTime;
+
+            const lap = {
+                number: state.laps.length + 1,
+                totalTime: currentTime,
+                lapTime: lapTime,
+                timestamp: new Date().toLocaleTimeString('zh-CN', { hour12: false })
+            };
+
+            state.laps.push(lap);
+            state.hasUnsavedChanges = true; // 标记有变化
+            state.lastLapTime = currentTime;
+
+            updateLapsDisplay();
+
+            if (els.lapsPanel) {
+                els.lapsPanel.classList.remove('opacity-0', 'pointer-events-none', 'translate-y-4');
+            }
+
+            if (state.soundEnabled) {
+                playLapSound();
+            }
+        }
+
+        function playLapSound() {
+            const oscillator = audioCtx.createOscillator();
+            const gainNode = audioCtx.createGain();
+
+            oscillator.connect(gainNode);
+            gainNode.connect(audioCtx.destination);
+
+            oscillator.frequency.setValueAtTime(1200, audioCtx.currentTime);
+            oscillator.frequency.exponentialRampToValueAtTime(600, audioCtx.currentTime + 0.1);
+
+            gainNode.gain.setValueAtTime(state.volume * 0.3, audioCtx.currentTime);
+            gainNode.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.1);
+
+            oscillator.start(audioCtx.currentTime);
+            oscillator.stop(audioCtx.currentTime + 0.1);
+        }
+
+        function updateLapsDisplay() {
+            if (!els.lapsList || !els.lapCount) return;
+
+            els.lapCount.textContent = `${state.laps.length} 次`;
+
+            // 更新徽章
+            if (els.lapBadge) {
+                if (state.laps.length > 0) {
+                    els.lapBadge.textContent = state.laps.length;
+                    els.lapBadge.classList.remove('hidden');
+                } else {
+                    els.lapBadge.classList.add('hidden');
+                }
+            }
+
+            if (state.laps.length === 0) {
+                els.lapsList.innerHTML = '<div class="text-center text-sm opacity-40 py-8">暂无记次记录<br>点击"记次"按钮或按 L 键记录</div>';
+                return;
+            }
+
+            // 显示侧边栏切换按钮
+            if (els.lapsToggleBtn) {
+                els.lapsToggleBtn.classList.remove('opacity-0', 'pointer-events-none');
+            }
+
+            els.lapsList.innerHTML = state.laps.map((lap) => {
+                return `
+                    <div class="flex flex-col p-3 rounded-xl bg-white/5 border border-white/10 transition-all hover:bg-white/10">
+                        <div class="flex items-center justify-between mb-2">
+                            <span class="w-6 h-6 rounded-full bg-white/10 flex items-center justify-center text-xs font-bold">#${lap.number}</span>
+                            <span class="text-[10px] opacity-40">${lap.timestamp}</span>
+                        </div>
+                        <div class="flex items-end justify-between">
+                            <div class="flex flex-col">
+                                <span class="text-[10px] opacity-50 uppercase">分段</span>
+                                <span class="mono-font text-lg font-bold leading-none">${formatFullTime(lap.lapTime)}</span>
+                            </div>
+                            <div class="flex flex-col text-right">
+                                <span class="text-[10px] opacity-50 uppercase">累计</span>
+                                <span class="mono-font text-sm opacity-80 leading-none">${formatFullTime(lap.totalTime)}</span>
+                            </div>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function formatFullTime(ms) {
+            const totalSeconds = Math.floor(ms / 1000);
+            const hours = Math.floor(totalSeconds / 3600);
+            const minutes = Math.floor((totalSeconds % 3600) / 60);
+            const seconds = totalSeconds % 60;
+            const milliseconds = Math.floor((ms % 1000) / 10);
+
+            if (hours > 0) {
+                return `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}.${String(milliseconds).padStart(2, '0')}`;
+            }
+            return `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}.${String(milliseconds).padStart(2, '0')}`;
+        }
+
+        function clearLaps() {
+            if (state.laps.length === 0) return;
+            if (confirm('确定要清空当前记次记录吗？')) {
+                state.laps = [];
+                state.lastLapTime = 0;
+                updateLapsDisplay();
+                // 隐藏徽章
+                if (els.lapBadge) {
+                    els.lapBadge.classList.add('hidden');
+                }
+            }
+        }
+
+        function updateLapButton() {
+            if (!els.lapBtn) return;
+
+            if (state.mode === 'stopwatch' && state.isRunning) {
+                els.lapBtn.disabled = false;
+                els.lapBtn.classList.remove('opacity-40', 'pointer-events-none');
+                els.lapBtn.classList.add('hover:bg-white/20', 'cursor-pointer');
+            } else {
+                els.lapBtn.disabled = true;
+                els.lapBtn.classList.add('opacity-40', 'pointer-events-none');
+                els.lapBtn.classList.remove('hover:bg-white/20', 'cursor-pointer');
+            }
+        }
+
+        // 侧边栏切换
+        function toggleLapsSidebar() {
+            if (!els.lapsSidebar) return;
+
+            const isHidden = els.lapsSidebar.classList.contains('-translate-x-full');
+            if (isHidden) {
+                els.lapsSidebar.classList.remove('-translate-x-full');
+                // 在桌面端，为主内容区域添加左边距
+                if (window.innerWidth >= 1024) {
+                    
+                }
+            } else {
+                els.lapsSidebar.classList.add('-translate-x-full');
+                
+            }
+        }
+
+        // 保存计时结果到历史
+        function saveTimerToHistory() {
+            if (state.elapsedTime === 0 && state.mode === 'stopwatch') return;
+            if (state.mode === 'countdown' && state.remainingTime === state.countdownTarget) return;
+
+            // 重置变化标记
+            state.hasUnsavedChanges = false;
+
+            const now = new Date();
+            const timerRecord = {
+                id: Date.now(),
+                mode: state.mode,
+                date: now.toLocaleDateString('zh-CN'),
+                time: now.toLocaleTimeString('zh-CN', { hour12: false }),
+                duration: state.mode === 'stopwatch' ? state.elapsedTime : (state.countdownTarget - state.remainingTime),
+                target: state.mode === 'countdown' ? state.countdownTarget : null,
+                laps: [...state.laps]
+            };
+
+            state.timerHistory.unshift(timerRecord);
+
+            // 限制历史记录数量（保留最近50条）
+            if (state.timerHistory.length > 50) {
+                state.timerHistory = state.timerHistory.slice(0, 50);
+            }
+
+            // 保存到本地存储
+            localStorage.setItem('ZZY-timer-history', JSON.stringify(state.timerHistory));
+
+            // 更新历史显示
+            updateHistoryDisplay();
+        }
+
+        // 更新历史记录显示
+        function updateHistoryDisplay() {
+            // 历史记录将显示在设置面板中
+            const historyContainer = document.getElementById('historyContainer');
+            if (!historyContainer) return;
+
+            if (state.timerHistory.length === 0) {
+                historyContainer.innerHTML = '<div class="text-center text-sm opacity-40 py-4">暂无历史记录</div>';
+                return;
+            }
+
+            historyContainer.innerHTML = state.timerHistory.slice(0, 10).map(record => {
+                const isCountdown = record.mode === 'countdown';
+                const durationStr = formatFullTime(record.duration);
+                const targetStr = record.target ? formatFullTime(record.target) : null;
+
+                return `
+                    <div class="flex items-center justify-between p-3 rounded-lg bg-white/5 hover:bg-white/10 transition-colors cursor-pointer" onclick="loadHistoryRecord(${record.id})">
+                        <div class="flex items-center gap-3">
+                            <span class="w-8 h-8 rounded-full ${isCountdown ? 'bg-blue-500/20 text-blue-300' : 'bg-green-500/20 text-green-300'} flex items-center justify-center text-xs font-bold">
+                                ${isCountdown ? '倒' : '正'}
+                            </span>
+                            <div>
+                                <div class="mono-font text-sm font-bold">${durationStr}</div>
+                                <div class="text-[10px] opacity-50">${record.date} ${record.time}</div>
+                            </div>
+                        </div>
+                        ${record.laps.length > 0 ? `<span class="text-xs bg-white/10 px-2 py-1 rounded-full">${record.laps.length}次</span>` : ''}
+                    </div>
+                `;
+            }).join('');
+        }
+
+        // 加载历史记录
+        function loadHistoryRecord(id) {
+            const record = state.timerHistory.find(r => r.id === id);
+            if (!record) return;
+
+            // 先重置当前状态（不保存到历史，因为是从历史加载的）
+            pauseTimer();
+            state.currentTimerId = 'loaded_' + id; // 标记为加载的历史记录，重置时不保存
+            state.hasUnsavedChanges = false; // 重置变化标记
+
+            // 设置模式
+            setMode(record.mode);
+
+            // 恢复数据
+            if (record.mode === 'stopwatch') {
+                state.elapsedTime = record.duration;
+            } else {
+                state.countdownTarget = record.target;
+                state.remainingTime = record.target - record.duration;
+            }
+
+            state.laps = [...record.laps];
+            state.lastLapTime = record.laps.length > 0 ? record.laps[record.laps.length - 1].totalTime : 0;
+
+            updateDisplay(state.mode === 'stopwatch' ? state.elapsedTime : state.remainingTime);
+            updateLapsDisplay();
+
+            // 显示侧边栏
+            if (state.laps.length > 0 && els.lapsSidebar) {
+                els.lapsSidebar.classList.remove('-translate-x-full');
+            }
+
+            showToast('已加载历史记录');
+        }
+
+        // 清除所有历史
+        function clearAllHistory() {
+            if (confirm('确定要清空所有历史记录吗？此操作不可恢复。')) {
+                state.timerHistory = [];
+                localStorage.removeItem('ZZY-timer-history');
+                updateHistoryDisplay();
+                showToast('历史记录已清空');
+            }
+        }
+
+        // 设置持久化
+        function saveSettings() {
+            const settings = {
+                mode: state.mode,
+                countdownTarget: state.countdownTarget,
+                primaryColor: document.getElementById('primaryColor').value,
+                secondaryColor: document.getElementById('secondaryColor').value,
+                textColor: document.getElementById('textColor').value,
+                bgStyle: document.getElementById('bgStyle').value,
+                fontSize: document.getElementById('fontSize').value,
+                glassEnabled: state.glassEnabled,
+                neonEnabled: state.neonEnabled,
+                soundEnabled: state.soundEnabled,
+                volume: document.getElementById('volume').value,
+                title: document.getElementById('timerTitle').textContent
+            };
+            localStorage.setItem('ZZY-settings', JSON.stringify(settings));
+        }
+
+        function loadSettings() {
+            const saved = localStorage.getItem('ZZY-settings');
+            if (saved) {
+                try {
+                    const settings = JSON.parse(saved);
+                    
+                    // 应用设置
+                    if (settings.countdownTarget) state.countdownTarget = settings.countdownTarget;
+                    if (settings.mode) setMode(settings.mode);
+                    
+                    document.getElementById('primaryColor').value = settings.primaryColor || '#ee7752';
+                    document.getElementById('secondaryColor').value = settings.secondaryColor || '#23a6d5';
+                    document.getElementById('textColor').value = settings.textColor || '#ffffff';
+                    document.getElementById('bgStyle').value = settings.bgStyle || 'gradient';
+                    document.getElementById('fontSize').value = settings.fontSize || '100';
+                    document.getElementById('volume').value = settings.volume || '50';
+                    
+                    if (settings.title) document.getElementById('timerTitle').textContent = settings.title;
+                    
+                    // 应用开关状态
+                    if (!settings.glassEnabled) toggleGlass();
+                    if (settings.neonEnabled) toggleNeon();
+                    if (!settings.soundEnabled) toggleSound();
+                    
+                    // 触发更新
+                    updateColors();
+                    updateFontSize(settings.fontSize || '100');
+                    changeBgStyle();
+                    
+                    // 更新倒计时输入框
+                    const totalSeconds = Math.floor(state.countdownTarget / 1000);
+                    document.getElementById('setHours').value = Math.floor(totalSeconds / 3600);
+                    document.getElementById('setMinutes').value = Math.floor((totalSeconds % 3600) / 60);
+                    document.getElementById('setSeconds').value = totalSeconds % 60;
+                    
+                } catch (e) {
+                    console.error('加载设置失败:', e);
+                }
+            }
+        }
+
+        function resetSettings() {
+            if (confirm('确定要恢复默认设置吗？')) {
+                localStorage.removeItem('ZZY-settings');
+                location.reload();
+            }
+        }
+
+        function exportSettings() {
+            const settings = localStorage.getItem('ZZY-settings') || '{}';
+            const blob = new Blob([settings], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `ZZY-settings-${new Date().toISOString().slice(0,10)}.json`;
+            a.click();
+            URL.revokeObjectURL(url);
+            showToast('设置已导出');
+        }
+
+        function importSettings(input) {
+            const file = input.files[0];
+            if (!file) return;
+            
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                try {
+                    const settings = JSON.parse(e.target.result);
+                    localStorage.setItem('ZZY-settings', JSON.stringify(settings));
+                    location.reload();
+                } catch (err) {
+                    showToast('导入失败：无效的设置文件');
+                }
+            };
+            reader.readAsText(file);
+            input.value = '';
+        }
+
+        // Toast 提示
+        function showToast(message) {
+            const toast = document.createElement('div');
+            toast.className = 'fixed bottom-8 left-1/2 transform -translate-x-1/2 glass px-6 py-3 rounded-full text-sm font-medium toast-enter z-50';
+            toast.textContent = message;
+            document.body.appendChild(toast);
+            
+            setTimeout(() => {
+                toast.style.opacity = '0';
+                toast.style.transform = 'translateX(-50%) translateY(20px)';
+                setTimeout(() => toast.remove(), 300);
+            }, 2000);
+        }
+
+        // 粒子背景效果
+        function initParticles() {
+            const canvas = document.getElementById('particleCanvas');
+            const ctx = canvas.getContext('2d');
+            let particles = [];
+            
+            function resize() {
+                canvas.width = window.innerWidth;
+                canvas.height = window.innerHeight;
+            }
+            
+            class Particle {
+                constructor() {
+                    this.reset();
+                }
+                
+                reset() {
+                    this.x = Math.random() * canvas.width;
+                    this.y = Math.random() * canvas.height;
+                    this.size = Math.random() * 2 + 0.5;
+                    this.speedX = (Math.random() - 0.5) * 0.5;
+                    this.speedY = (Math.random() - 0.5) * 0.5;
+                    this.opacity = Math.random() * 0.5 + 0.1;
+                }
+                
+                update() {
+                    this.x += this.speedX;
+                    this.y += this.speedY;
+                    
+                    if (this.x < 0 || this.x > canvas.width || this.y < 0 || this.y > canvas.height) {
+                        this.reset();
+                    }
+                }
+                
+                draw() {
+                    ctx.fillStyle = `rgba(255, 255, 255, ${this.opacity})`;
+                    ctx.beginPath();
+                    ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+            }
+            
+            function init() {
+                particles = [];
+                const count = Math.floor((canvas.width * canvas.height) / 15000);
+                for (let i = 0; i < count; i++) {
+                    particles.push(new Particle());
+                }
+            }
+            
+            function animate() {
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+                
+                particles.forEach(p => {
+                    p.update();
+                    p.draw();
+                });
+                
+                // 连线
+                particles.forEach((p1, i) => {
+                    particles.slice(i + 1).forEach(p2 => {
+                        const dx = p1.x - p2.x;
+                        const dy = p1.y - p2.y;
+                        const distance = Math.sqrt(dx * dx + dy * dy);
+                        
+                        if (distance < 100) {
+                            ctx.strokeStyle = `rgba(255, 255, 255, ${0.1 * (1 - distance / 100)})`;
+                            ctx.lineWidth = 0.5;
+                            ctx.beginPath();
+                            ctx.moveTo(p1.x, p1.y);
+                            ctx.lineTo(p2.x, p2.y);
+                            ctx.stroke();
+                        }
+                    });
+                });
+                
+                requestAnimationFrame(animate);
+            }
+            
+            window.addEventListener('resize', () => {
+                resize();
+                init();
+            });
+            
+            resize();
+            init();
+            animate();
+        }
+
+        // 标题编辑保存
+        document.getElementById('timerTitle').addEventListener('blur', saveSettings);
+        document.getElementById('timerTitle').addEventListener('keypress', (e) => {
+            if (e.key === 'Enter') {
+                e.target.blur();
+            }
+        });
+
+        // 防止空格滚动页面
+        window.addEventListener('keydown', (e) => {
+            if (e.code === 'Space' && e.target === document.body) {
+                e.preventDefault();
+            }
+        });
+
+        // 初始化应用
+        init();
+    </script>
+</body>
+</html>
